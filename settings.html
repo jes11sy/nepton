@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Настройки - НЕПТОН</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <button class="back-btn" onclick="window.location.href='index.html'">← Назад</button>
+        </header>
+        <div style="text-align: center; margin-bottom: 30px;">
+            <h1 class="logo-small">НЕПТОН</h1>
+        </div>
+        
+        <main class="settings-content">
+            <button class="connect-btn" id="connectBtn">Подключить прибор</button>
+            
+            <div class="settings-section">
+                <div class="setting-item">
+                    <span class="setting-label">Модель:</span>
+                    <span class="setting-value" id="modelValue">не подключено</span>
+                </div>
+                
+                <div class="setting-item">
+                    <span class="setting-label">ГОСТ:</span>
+                    <span class="setting-value" id="gostValue">не подключено</span>
+                </div>
+                
+                <div class="setting-item">
+                    <span class="setting-label">Допустимая погрешность:</span>
+                    <span class="setting-value" id="errorValue">не подключено</span>
+                </div>
+            </div>
+        </main>
+    </div>
+    
+    <!-- Модальное окно поиска -->
+    <div class="modal-overlay" id="searchModal" style="display: none;">
+        <div class="modal-content">
+            <div class="search-header">
+                <svg class="wifi-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M5 12.55a11 11 0 0 1 14.08 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M1.42 9a16 16 0 0 1 21.16 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M8.53 16.11a6 6 0 0 1 6.95 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <line x1="12" y1="20" x2="12.01" y2="20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <h3 class="search-title">Поиск WIFI сети</h3>
+            </div>
+            <div class="loading-spinner"></div>
+            <p class="search-message">Включите питание на приборе</p>
+            <div class="found-network" id="foundNetwork" style="display: none;">
+                <div class="network-item" id="networkItem">
+                    <svg class="network-wifi-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5 12.55a11 11 0 0 1 14.08 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M1.42 9a16 16 0 0 1 21.16 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M8.53 16.11a6 6 0 0 1 6.95 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <line x1="12" y1="20" x2="12.01" y2="20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <span class="network-name">NEPTON-407312.001</span>
+                    <svg class="network-signal-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M2 20h20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M5 17h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M8 14h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M11 11h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const connectBtn = document.getElementById('connectBtn');
+        const modelValue = document.getElementById('modelValue');
+        const gostValue = document.getElementById('gostValue');
+        const errorValue = document.getElementById('errorValue');
+        const searchModal = document.getElementById('searchModal');
+        const foundNetwork = document.getElementById('foundNetwork');
+        
+        let isConnected = false;
+        let searchTimeout = null;
+        let networkTimeout = null;
+        
+        connectBtn.addEventListener('click', function() {
+            if (!isConnected) {
+                // Показываем модальное окно поиска
+                searchModal.style.display = 'flex';
+                foundNetwork.style.display = 'none';
+                
+                // Показываем спиннер загрузки
+                const spinner = document.querySelector('.loading-spinner');
+                if (spinner) {
+                    spinner.style.display = 'block';
+                }
+                
+                // Через 10 секунд показываем найденную сеть
+                networkTimeout = setTimeout(() => {
+                    foundNetwork.style.display = 'block';
+                    // Скрываем спиннер загрузки после появления сети
+                    if (spinner) {
+                        spinner.style.display = 'none';
+                    }
+                }, 10000);
+                
+                // Модальное окно остается открытым, чтобы показать найденную сеть
+                // Закрывается только при нажатии "Отключить прибор"
+            } else {
+                // Отключение прибора
+                if (searchTimeout) {
+                    clearTimeout(searchTimeout);
+                    searchTimeout = null;
+                }
+                if (networkTimeout) {
+                    clearTimeout(networkTimeout);
+                    networkTimeout = null;
+                }
+                searchModal.style.display = 'none';
+                foundNetwork.style.display = 'none';
+                // Показываем спиннер обратно при следующем открытии
+                const spinner = document.querySelector('.loading-spinner');
+                if (spinner) {
+                    spinner.style.display = 'block';
+                }
+                isConnected = false;
+                connectBtn.textContent = 'Подключить прибор';
+                modelValue.textContent = 'не подключено';
+                modelValue.className = 'setting-value setting-disconnected';
+                gostValue.textContent = 'не подключено';
+                gostValue.className = 'setting-value setting-disconnected';
+                errorValue.textContent = 'не подключено';
+                errorValue.className = 'setting-value setting-disconnected';
+            }
+        });
+        
+        // Обработчик клика на сеть
+        const networkItem = document.getElementById('networkItem');
+        if (networkItem) {
+            networkItem.addEventListener('click', function() {
+                // Обновляем значения после подключения к сети
+                modelValue.textContent = 'НЕПТОН - 407312.001';
+                modelValue.className = 'setting-value';
+                gostValue.textContent = '8.156-83';
+                gostValue.className = 'setting-value';
+                errorValue.textContent = '2%';
+                errorValue.className = 'setting-value';
+                
+                // Закрываем модальное окно
+                searchModal.style.display = 'none';
+                
+                // Обновляем статус подключения
+                isConnected = true;
+                connectBtn.textContent = 'Отключить прибор';
+            });
+        }
+    </script>
+</body>
+</html>
+

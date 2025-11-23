@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Поверка - НЕПТОН</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <main class="verification-content">
+            <div class="verification-header">
+                <h2 class="verification-title">Поверка: Test "<span id="testName">QST</span>"</h2>
+                <div class="wifi-status">
+                    <svg class="wifi-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5 12.55a11 11 0 0 1 14.08 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M1.42 9a16 16 0 0 1 21.16 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M8.53 16.11a6 6 0 0 1 6.95 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <line x1="12" y1="20" x2="12.01" y2="20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    <span class="status-text">Подключено</span>
+                </div>
+            </div>
+            
+            <div class="data-section">
+                <div class="section-label">Эталон:</div>
+                <div class="section-content">
+                    <div class="data-line data-line-inline">
+                        <span>QЭт: 0.242м³/час (2%)</span>
+                        <span>Т: 15,0</span>
+                    </div>
+                    <div class="data-line">Импульсный вход : разомкнут</div>
+                </div>
+            </div>
+            
+            <div class="data-section">
+                <div class="section-label">Поверительный прибор:</div>
+                <div class="section-content">
+                    <div class="data-line">Допустимая погрешность : 2%</div>
+                    <div class="data-line" id="errorLine" style="display: none;">Погрешность счетчика: <span id="errorValue">-</span></div>
+                    <div class="data-line" id="resultSection" style="display: none;">Результат поверки: <span class="result-value" id="resultValue">-</span></div>
+                </div>
+            </div>
+            
+            <button class="start-measurement-btn" id="measurementBtn">Начать измерение</button>
+        </main>
+    </div>
+    
+    <script>
+        // Получаем название теста из URL параметра
+        const urlParams = new URLSearchParams(window.location.search);
+        const testName = urlParams.get('test') || 'QST';
+        document.getElementById('testName').textContent = testName;
+
+        // Массивы значений погрешности для разных типов поверки
+        const errorValuesQST = [1.2, 1.28, 1.4, 1.98, 2.08, 2.16, 2.10, 3.15, 3.8, 4.76, 5.50, 6.8, 8.4, 8.46, 8.41, 8.42, 8.44];
+        const finalValueQST = 8.0; // Базовое значение около 8 для QST
+
+        let measurementInterval = null;
+        let loadingInterval = null;
+        let currentIndex = 0;
+        let isMeasuring = false;
+        let currentTestType = testName;
+
+        const measurementBtn = document.getElementById('measurementBtn');
+        const errorLine = document.getElementById('errorLine');
+        const errorValue = document.getElementById('errorValue');
+        const resultSection = document.getElementById('resultSection');
+        const resultValue = document.getElementById('resultValue');
+
+        // Функция для обновления результата поверки
+        const updateResult = (value) => {
+            if (value >= -5 && value <= 5) {
+                resultValue.textContent = 'Пригоден';
+                resultValue.className = 'result-value result-valid';
+            } else {
+                resultValue.textContent = 'Не пригоден';
+                resultValue.className = 'result-value result-invalid';
+            }
+        };
+
+        // Функция для получения следующего значения в зависимости от типа поверки
+        const getNextValue = (testType, index) => {
+            if (testType === 'QST') {
+                // QST: поднимается до 8 и крутится в этом диапазоне
+                if (index < errorValuesQST.length) {
+                    return errorValuesQST[index];
+                } else {
+                    // Крутится около 8 (±0.5)
+                    return 8.0 + (Math.random() - 0.5) * 1.0;
+                }
+            } else if (testType === 'TRE') {
+                // TRE: поднимается до 26% и прыгает ±1-3%
+                if (index < 15) {
+                    // Поднимается до 26
+                    return 1 + (index / 15) * 25;
+                } else {
+                    // Прыгает около 26 ±1-3%
+                    const jump = (Math.random() - 0.5) * 6; // ±3%
+                    return 26 + jump;
+                }
+            } else if (testType === 'ONB') {
+                // ONB: прыгает в диапазоне 1-2%
+                if (index < 10) {
+                    // Поднимается до диапазона 1-2%
+                    return 0.5 + (index / 10) * 1.5;
+                } else {
+                    // Прыгает в диапазоне 1-2%
+                    const base = 1.5; // Среднее между 1 и 2
+                    const jump = (Math.random() - 0.5) * 1; // ±0.5%
+                    return base + jump;
+                }
+            }
+            return 0;
+        };
+
+        measurementBtn.addEventListener('click', function() {
+            if (!isMeasuring) {
+                // Начать измерение
+                isMeasuring = true;
+                measurementBtn.textContent = 'Остановить измерение';
+                errorLine.style.display = 'block';
+                resultSection.style.display = 'block';
+                currentIndex = 0;
+                currentTestType = testName;
+
+                // Анимация "Идет измерение..." с точками
+                let dotCount = 0;
+                const loadingTexts = ['Идет измерение.', 'Идет измерение..', 'Идет измерение...'];
+                
+                const updateLoadingText = () => {
+                    errorValue.textContent = loadingTexts[dotCount];
+                    resultValue.textContent = loadingTexts[dotCount];
+                    dotCount = (dotCount + 1) % 3;
+                };
+                
+                // Показываем первое состояние сразу
+                updateLoadingText();
+                resultValue.className = 'result-value';
+                
+                // Обновляем текст каждые 500мс
+                loadingInterval = setInterval(updateLoadingText, 500);
+
+                // Через 90 секунд начинаем показывать реальные значения
+                setTimeout(() => {
+                    // Останавливаем анимацию точек
+                    if (loadingInterval) {
+                        clearInterval(loadingInterval);
+                        loadingInterval = null;
+                    }
+                    // Показываем первое значение
+                    let firstValue = getNextValue(currentTestType, 0);
+                    errorValue.textContent = firstValue.toFixed(2).replace('.', ',') + '%';
+                    updateResult(firstValue);
+                    currentIndex = 1;
+
+                    // Показываем остальные значения с интервалом
+                    measurementInterval = setInterval(() => {
+                        let currentValue = getNextValue(currentTestType, currentIndex);
+                        errorValue.textContent = currentValue.toFixed(2).replace('.', ',') + '%';
+                        updateResult(currentValue);
+                        currentIndex++;
+                    }, 500); // Обновление каждые 500мс
+                }, 90000);
+            } else {
+                // Остановить измерение
+                isMeasuring = false;
+                measurementBtn.textContent = 'Начать измерение';
+                if (measurementInterval) {
+                    clearInterval(measurementInterval);
+                    measurementInterval = null;
+                }
+                if (loadingInterval) {
+                    clearInterval(loadingInterval);
+                    loadingInterval = null;
+                }
+                errorLine.style.display = 'none';
+                resultSection.style.display = 'none';
+                currentIndex = 0;
+            }
+        });
+    </script>
+</body>
+</html>
+
